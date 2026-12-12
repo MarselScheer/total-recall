@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "total_recall",
+  "project_id": "378126c9-a140-40ad-8089-89df80c5de29"
+}
