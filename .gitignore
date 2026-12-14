@@ -1,0 +1,12 @@
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
+
+# Passive JSONL export of the issue DB, not the sync protocol — the source of
+# truth is .beads/embeddeddolt/ and sync goes through `bd dolt push`. Keeping it
+# untracked avoids committing a stale snapshot. Regenerate with `bd export`.
+.beads/issues.jsonl

@@ -42,10 +42,98 @@
                    '(:term "foo")))))
 
 (ert-deftest test-capture-parse-continuation-lines ()
-  "Indented continuation lines are joined to the previous value."
-  (let ((input "definition:: a long\n definition that continues"))
+  "Continuation lines are joined to the previous value with a newline.
+
+Covers [SC-2026-12-14_10-49-28-03]."
+  (let ((input "definition:: a long\ndefinition that continues"))
     (should (equal (total-recall-capture--parse input)
-                   '(:definition "a long definition that continues")))))
+                   '(:definition "a long\ndefinition that continues")))))
+
+;; ---------------------------------------------------------------------------
+;; 1.2 — Content fields preserve interior line breaks
+;; ---------------------------------------------------------------------------
+
+(ert-deftest test-capture-parse-definition-preserves-line-breaks ()
+  "A :definition keeps its interior line breaks.
+
+Covers [SC-2026-12-14_10-49-28-02]."
+  (let ((input "definition:: line one\nline two"))
+    (should (equal (total-recall-capture--parse input)
+                   '(:definition "line one\nline two")))))
+
+(ert-deftest test-capture-parse-notes-preserve-line-breaks ()
+  "A :notes field keeps its interior line breaks.
+
+Covers [SC-2026-12-14_10-49-28-04]."
+  (let ((input "notes:: 1. open the file\n2. read the header"))
+    (should (equal (total-recall-capture--parse input)
+                   '(:notes "1. open the file\n2. read the header")))))
+
+(ert-deftest test-capture-parse-analogy-preserves-line-breaks ()
+  "An :analogy keeps its interior line breaks.
+
+Covers [SC-2026-12-14_10-49-28-05]."
+  (let ((input "analogy:: like a post office\nit routes and delivers"))
+    (should (equal (total-recall-capture--parse input)
+                   '(:analogy "like a post office\nit routes and delivers")))))
+
+(ert-deftest test-capture-parse-prerequisites-preserve-line-breaks ()
+  "A :prerequisites field keeps its interior line breaks.
+
+Covers [SC-2026-12-14_10-49-28-06]."
+  (let ((input "prerequisites:: basic algebra\nbasic statistics"))
+    (should (equal (total-recall-capture--parse input)
+                   '(:prerequisites "basic algebra\nbasic statistics")))))
+
+(ert-deftest test-capture-parse-continuation-preserves-indentation ()
+  "An indented continuation line keeps its indentation.
+
+Covers [SC-2026-12-14_10-49-28-01]."
+  (let ((input "definition:: line one\n    indented line two"))
+    (should (equal (total-recall-capture--parse input)
+                   '(:definition "line one\n    indented line two")))))
+
+(ert-deftest test-capture-parse-content-field-trims-edges ()
+  "Leading and trailing whitespace is trimmed; interior breaks stay.
+
+Covers [SC-2026-12-14_10-49-28-07]."
+  (let ((input "definition:: \nline one\nline two\n"))
+    (should (equal (total-recall-capture--parse input)
+                   '(:definition "line one\nline two")))))
+
+;; ---------------------------------------------------------------------------
+;; 1.3 — Single-line fields are still collapsed
+;; ---------------------------------------------------------------------------
+
+(ert-deftest test-capture-parse-term-collapses-newlines ()
+  "A :term collapses interior line breaks into one space.
+
+Covers [SC-2026-12-14_10-49-28-08]."
+  (let ((input "term:: two\nlines"))
+    (should (equal (total-recall-capture--parse input)
+                   '(:term "two lines")))))
+
+(ert-deftest test-capture-parse-source-lang-collapses-newlines ()
+  "A :source-lang collapses interior line breaks into one space.
+
+Covers [SC-2026-12-14_10-49-28-09]."
+  (let ((input "source-lang:: en\nus"))
+    (should (equal (total-recall-capture--parse input)
+                   '(:source-lang "en us")))))
+
+(ert-deftest test-capture-parse-target-lang-collapses-newlines ()
+  "A :target-lang collapses interior line breaks into one space."
+  (let ((input "target-lang:: de\nutsch"))
+    (should (equal (total-recall-capture--parse input)
+                   '(:target-lang "de utsch")))))
+
+(ert-deftest test-capture-parse-part-of-speech-collapses-newlines ()
+  "A :part-of-speech collapses interior line breaks into one space.
+
+Covers [SC-2026-12-14_10-49-28-10]."
+  (let ((input "part-of-speech:: noun\nphrase"))
+    (should (equal (total-recall-capture--parse input)
+                   '(:part-of-speech "noun phrase")))))
 
 (ert-deftest test-capture-parse-blank-fields-omitted ()
   "Empty fields are omitted from the result plist."
@@ -149,6 +237,22 @@ schedule entries for both directions exist after commit."
     (should (funcall bwd-sched 'get :next-review))
     (should (string-match-p "\\`[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}T[0-9]\\{2\\}:[0-9]\\{2\\}:[0-9]\\{2\\}"
                             (funcall bwd-sched 'get :next-review)))))
+
+;; ---------------------------------------------------------------------------
+;; 3.1 — Multi-line content survives capture and persistence
+;; ---------------------------------------------------------------------------
+
+(ert-deftest test-capture-commit-preserves-multiline-definition ()
+  "A committed multi-line definition survives the storage round-trip.
+
+Covers [SC-2026-12-14_10-49-28-11]."
+  (let* ((adapter (total-recall-storage-init nil))
+         (input "term:: line oriented\ndefinition:: line one\nline two")
+         (id (total-recall-capture--commit adapter input))
+         (loaded (funcall (plist-get adapter :load-item) id)))
+    (should (stringp id))
+    (should loaded)
+    (should (equal (funcall loaded 'get :definition) "line one\nline two"))))
 
 ;; ---------------------------------------------------------------------------
 ;; 3.2 Factory and registration

@@ -27,6 +27,28 @@ the schedule.  TAGS is an optional list of tag symbols."
 (defvar test-train--past "2000-01-01T00:00:00.000000+0000")
 (defvar test-train--future "2999-01-01T00:00:00.000000+0000")
 
+(defun test-train--save-due-item-with (adapter data &optional direction)
+  "Save an item built from DATA plus a due schedule and return (ITEM . DIRECTION).
+
+ADAPTER is a storage adapter plist.  DIRECTION defaults to \"forward\"."
+  (let* ((direction (or direction "forward"))
+         (item (total-recall-make-item data))
+         (id (funcall item 'get :id)))
+    (funcall (plist-get adapter :save-item) item)
+    (funcall (plist-get adapter :save-schedule)
+             (total-recall-make-schedule
+              (list :item-id id :direction direction
+                    :next-review test-train--past)))
+    (cons item direction)))
+
+(defun test-train--render-card-with (adapter pair)
+  "Render the card for PAIR (an (ITEM . DIRECTION) cons) into the current buffer.
+
+ADAPTER is a storage adapter plist."
+  (setq-local total-recall-train--session
+              (total-recall-train--session-state (list pair) adapter))
+  (total-recall-train--render))
+
 ;; ---------------------------------------------------------------------------
 ;; 3.2 — Queue builder (total-recall-train--build-queue)
 ;; ---------------------------------------------------------------------------
@@ -733,6 +755,87 @@ SC-2026-09-12_22-02-42-01"
     (forward-line 1)
     (let ((props (text-properties-at (point))))
       (should (memq 'total-recall-train-examples-face props)))))
+
+(ert-deftest test-train-render-field-multiline-shows-separate-lines ()
+  "total-recall-train--render-field inserts a multi-line value as separate lines
+and applies the face across all of them.
+[SC-2026-12-14_10-49-28-14]"
+  (with-temp-buffer
+    (total-recall-train--render-field "Notes" "note line one\nnote line two"
+                                      'total-recall-train-notes-face)
+    (let ((content (buffer-string)))
+      (should (string-match-p "^note line one$" content))
+      (should (string-match-p "^note line two$" content))
+      (should-not (string-match-p "note line one note line two" content)))
+    ;; The face covers every line of the value, not just the first
+    (goto-char (point-min))
+    (forward-line 1)
+    (should (eq (get-text-property (point) 'font-lock-face)
+                'total-recall-train-notes-face))
+    (forward-line 1)
+    (should (eq (get-text-property (point) 'font-lock-face)
+                'total-recall-train-notes-face))))
+
+;; ---------------------------------------------------------------------------
+;; Multi-line rendering in the card [SC-2026-12-14_10-49-28-12/13]
+;; ---------------------------------------------------------------------------
+
+(ert-deftest test-train-reveal-shows-multiline-answer ()
+  "A revealed multi-line :definition appears on separate display lines.
+[SC-2026-12-14_10-49-28-12]"
+  (let* ((adapter (total-recall-storage-init nil))
+         (pair (test-train--save-due-item-with
+                adapter (list :term "foo" :definition "line one\nline two"))))
+    (with-temp-buffer
+      (total-recall-train-mode)
+      (test-train--render-card-with adapter pair)
+      (total-recall-train-reveal)
+      (let ((content (buffer-string)))
+        (should (string-match-p "^line one$" content))
+        (should (string-match-p "^line two$" content))
+        (should-not (string-match-p "line one line two" content))))))
+
+(ert-deftest test-train-backward-shows-multiline-prompt ()
+  "A backward card shows its multi-line :definition prompt on separate lines.
+[SC-2026-12-14_10-49-28-13]"
+  (let* ((adapter (total-recall-storage-init nil))
+         (pair (test-train--save-due-item-with
+                adapter (list :term "foo" :definition "line one\nline two")
+                "backward")))
+    (with-temp-buffer
+      (total-recall-train-mode)
+      (test-train--render-card-with adapter pair)
+      (let ((content (buffer-string)))
+        (should (string-match-p "^line one$" content))
+        (should (string-match-p "^line two$" content))
+        (should-not (string-match-p "line one line two" content))))))
+
+(ert-deftest test-train-reveal-shows-multiline-notes-with-face ()
+  "A revealed multi-line :notes renders on separate lines under \"Notes\",
+with the notes face applied across the whole value.
+[SC-2026-12-14_10-49-28-14]"
+  (let* ((adapter (total-recall-storage-init nil))
+         (pair (test-train--save-due-item-with
+                adapter (list :term "foo"
+                              :definition "definition-of-foo"
+                              :notes "note line one\nnote line two"))))
+    (with-temp-buffer
+      (total-recall-train-mode)
+      (test-train--render-card-with adapter pair)
+      (total-recall-train-reveal)
+      (let ((content (buffer-string)))
+        (should (string-match-p "Notes" content))
+        (should (string-match-p "^note line one$" content))
+        (should (string-match-p "^note line two$" content))
+        (should-not (string-match-p "note line one note line two" content)))
+      ;; Both notes lines carry the notes face
+      (goto-char (point-min))
+      (should (search-forward "note line one" nil t))
+      (should (eq (get-text-property (match-beginning 0) 'font-lock-face)
+                  'total-recall-train-notes-face))
+      (should (search-forward "note line two" nil t))
+      (should (eq (get-text-property (match-beginning 0) 'font-lock-face)
+                  'total-recall-train-notes-face)))))
 
 ;; ---------------------------------------------------------------------------
 ;; 3.1 — Edit keybinding (E) [SC-2026-09-19_12-33-15-02]

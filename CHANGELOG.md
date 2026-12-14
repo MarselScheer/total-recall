@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] — 2026-12-14
+
+### Added
+
+- **Multi-line content preservation** — `:definition`, `:notes`, `:analogy`,
+  and `:prerequisites` now keep their interior line breaks from capture
+  through storage, editing, and reveal. Only leading and trailing whitespace
+  is trimmed, so numbered procedures, layered explanations, code blocks, and
+  tables survive capture instead of being flattened into one paragraph.
+- **Tests** — 17 new ERT tests covering the per-field newline policy in
+  `tests/test-capture.el` (content fields keep breaks, indentation is
+  preserved, edges are trimmed, single-line fields still collapse), the
+  capture-to-storage round-trip, the edit prefill/parse round-trip in
+  `tests/test-edit.el`, and multi-line rendering on reveal — including the
+  notes face across all lines — in `tests/test-train.el`.
+
+### Changed
+
+- `total-recall-capture.el` — `total-recall-capture--postprocess` no longer
+  runs `total-recall-capture--normalize-text` over every text field. It now
+  splits the policy into `total-recall-capture--single-line-fields` (`:term`,
+  `:source-lang`, `:target-lang`, `:part-of-speech`, still collapsed to one
+  space) and `total-recall-capture--multi-line-fields` (content fields,
+  trim-only). `total-recall-capture--normalize-text` and the parser docstring
+  were updated to state that continuation lines join with a newline.
+- Continuation lines are now joined to the previous field with `\n` in the
+  resulting value, rather than being flattened to a space.
+
+### Documentation
+
+- **OpenSpec specs** — `openspec/specs/capture/spec.md` gained requirements
+  for multi-line content fields, collapsed single-line fields, and committed
+  multi-line persistence; `openspec/specs/training/spec.md` gained the
+  multi-line scenarios for reveal, the notes face, and the edit round-trip.
+  The `preserve-multiline-field-newlines` change is archived.
+
 ## [0.6.0] — 2026-10-02
 
 ### Added
