@@ -38,7 +38,7 @@ The training session SHALL display cards in a dedicated buffer using `total-reca
 - **AND** the grading keys SHALL be disabled until the answer is revealed
 
 ### Requirement: User can reveal the answer
-The system SHALL reveal the answer side of the current card when the user presses SPC, and SHALL display all non-nil item fields and the current direction's schedule metadata.
+The system SHALL reveal the answer side of the current card when the user presses SPC, and SHALL display all non-nil item fields and the current direction's schedule metadata. Multi-line field values SHALL be displayed with their line breaks intact.
 
 #### Scenario: Reveal shows the answer and all item fields `[SC-2026-09-09_18-29-07-27]`
 - **WHEN** the user presses SPC on a card with hidden answer
@@ -46,6 +46,15 @@ The system SHALL reveal the answer side of the current card when the user presse
 - **AND** all non-nil item fields SHALL be shown below the answer: `:tags`, `:depth`, `:examples`, `:notes`, `:analogy`
 - **AND** the schedule metadata for the current direction SHALL be shown: `:repetitions`, `:last-review`, `:lapses`
 - **AND** the grading keys SHALL become enabled
+
+#### Scenario: Multi-line answer is revealed across multiple lines `[SC-2026-12-14_10-49-28-12]`
+- **WHEN** the answer is revealed and the answer side contains line breaks (for example a `:definition` of `"line one\nline two"`)
+- **THEN** each line SHALL appear on its own display line
+- **AND** the line breaks SHALL NOT be collapsed into spaces
+
+#### Scenario: Multi-line prompt is displayed across multiple lines `[SC-2026-12-14_10-49-28-13]`
+- **WHEN** a backward card is shown whose prompt side is a multi-line `:definition`
+- **THEN** the prompt SHALL be displayed with each of its lines on its own display line
 
 ### Requirement: Examples, notes, and analogy use distinct faces
 When the answer is revealed, `:examples`, `:notes`, and `:analogy` SHALL each be rendered with a distinct, customizable face for visual distinction.
@@ -64,6 +73,11 @@ When the answer is revealed, `:examples`, `:notes`, and `:analogy` SHALL each be
 - **WHEN** the answer is revealed and the item has `:analogy`
 - **THEN** the analogy content SHALL be displayed under a heading "Analogy"
 - **AND** the analogy text SHALL use the `total-recall-train-analogy-face`
+
+#### Scenario: Multi-line notes are displayed across multiple lines `[SC-2026-12-14_10-49-28-14]`
+- **WHEN** the answer is revealed and the item's `:notes` spans multiple lines
+- **THEN** each line SHALL appear on its own display line
+- **AND** the complete multi-line notes text SHALL use the `total-recall-train-notes-face`
 
 #### Scenario: Missing fields are omitted `[SC-2026-09-12_22-02-42-04]`
 - **WHEN** the answer is revealed and the item has nil `:examples`
@@ -192,3 +206,10 @@ Editable fields: `term`, `definition`, `tags`, `depth`, `examples`, `notes`, `an
 - **WHEN** the user commits an edit
 - **THEN** the training buffer SHALL be re-rendered with the updated field values
 - **AND** the current card position and session progress SHALL be preserved
+
+#### Scenario: Multi-line values round-trip through prefill and parse `[SC-2026-12-14_10-49-28-15]`
+
+- **WHEN** an item has a `:definition`, `:notes`, or `:analogy` containing line breaks
+- **THEN** the edit buffer SHALL show the value starting on the `key::` line, with its remaining lines as continuation lines
+- **AND** committing the unchanged buffer SHALL store a value identical to the original, line breaks included
+- **AND** re-opening the edit buffer after that commit SHALL show the same multi-line value again
