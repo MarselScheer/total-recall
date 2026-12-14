@@ -94,6 +94,22 @@
          (prefilled (total-recall-edit--prefill item)))
     (should (string-match-p "depth:: 3" prefilled))))
 
+(ert-deftest test-edit-prefill-multiline-definition ()
+  "Pre-fill emits a multi-line :definition as a header plus continuation lines,
+and parsing the pre-fill returns the original multi-line value unchanged.
+[SC-2026-12-14_10-49-28-15]"
+  (let* ((definition "first-line\nsecond line\nthird line")
+         (item (total-recall-make-item
+                (list :term "foo" :definition definition)))
+         (prefilled (total-recall-edit--prefill item))
+         (parsed (total-recall-capture--parse prefilled)))
+    ;; The first line sits on the key:: line, the rest are continuation lines
+    (should (string-match-p "^definition:: first-line$" prefilled))
+    (should (string-match-p "^second line$" prefilled))
+    (should (string-match-p "^third line$" prefilled))
+    ;; The whole value survives the parse unchanged
+    (should (equal (plist-get parsed :definition) definition))))
+
 ;; ---------------------------------------------------------------------------
 ;; 1.3 — Edit buffer opening [SC-2026-09-19_12-33-15-01]
 ;; ---------------------------------------------------------------------------
@@ -194,6 +210,55 @@
             (let ((loaded (funcall (plist-get adapter :load-item) id)))
               (should loaded)
               (should (equal (funcall loaded 'get :definition) "new-definition")))))
+      (when (buffer-live-p return-buf)
+        (kill-buffer return-buf)))))
+
+;; ---------------------------------------------------------------------------
+;; 2.2 — Multi-line values round-trip through the edit buffer
+;; ---------------------------------------------------------------------------
+
+(ert-deftest test-edit-multiline-values-roundtrip ()
+  "Committing an unchanged edit buffer keeps multi-line values verbatim.
+[SC-2026-12-14_10-49-28-15]"
+  (let* ((adapter (total-recall-storage-init nil))
+         (definition "line one\nline two")
+         (notes "1. open the file\n2. read the header")
+         (analogy "like a post office\nit routes and delivers")
+         (item (total-recall-make-item
+                (list :term "foo"
+                      :definition definition
+                      :notes notes
+                      :analogy analogy)))
+         (id (funcall item 'get :id))
+         (return-buf (get-buffer-create "*test-return-multiline*")))
+    (funcall (plist-get adapter :save-item) item)
+    (unwind-protect
+        (progn
+          (total-recall-edit--open item adapter return-buf)
+          (let ((edit-buf (get-buffer "*total-recall-edit*")))
+            (with-current-buffer edit-buf
+              ;; Commit without touching the buffer
+              (total-recall-edit-commit))
+            (should (not (buffer-live-p edit-buf))))
+          ;; Stored values are identical to the originals, line breaks included
+          (let ((loaded (funcall (plist-get adapter :load-item) id)))
+            (should loaded)
+            (should (equal (funcall loaded 'get :definition) definition))
+            (should (equal (funcall loaded 'get :notes) notes))
+            (should (equal (funcall loaded 'get :analogy) analogy))
+            ;; Re-opening the edit buffer shows the same multi-line value again
+            (total-recall-edit--open loaded adapter return-buf)
+            (let ((reopened (get-buffer "*total-recall-edit*")))
+              (unwind-protect
+                  (with-current-buffer reopened
+                    (should (string-match-p
+                             "definition:: line one\nline two"
+                             (buffer-string)))
+                    (should (string-match-p
+                             "notes:: 1. open the file\n2. read the header"
+                             (buffer-string))))
+                (when (buffer-live-p reopened)
+                  (kill-buffer reopened))))))
       (when (buffer-live-p return-buf)
         (kill-buffer return-buf)))))
 

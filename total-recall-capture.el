@@ -15,9 +15,12 @@
 (defun total-recall-capture--parse (input)
   "Parse capture buffer text INPUT into a plist.
 
-Strips ;; comment lines, parses key:: value pairs, joins indented
-continuation lines, and omits blank fields.  Returns nil for empty
-or comment-only input."
+Strips ;; comment lines, parses key:: value pairs, joins continuation
+lines to the current field with a newline, and omits blank fields.
+Each value has its leading and trailing whitespace trimmed; interior
+line breaks survive the parse and are only collapsed for the
+single-line fields (see `total-recall-capture--postprocess').
+Returns nil for empty or comment-only input."
   (when (and (stringp input) (not (string= input "")))
     (let ((lines (split-string input "\n"))
           fields current-key current-val)
@@ -54,17 +57,44 @@ or comment-only input."
         (when plist
           (total-recall-capture--postprocess plist))))))
 
+(defconst total-recall-capture--single-line-fields
+  '(:term :source-lang :target-lang :part-of-speech)
+  "Fields that must stay on a single line.
+
+Interior line breaks in these fields are collapsed to a single space.
+They are rendered as one-line labels — `:term' is the forward card
+prompt — so a line break would break the card layout.")
+
+(defconst total-recall-capture--multi-line-fields
+  '(:definition :notes :analogy :prerequisites)
+  "Content fields that keep their interior line breaks.
+
+Only leading and trailing whitespace is removed from these values, so
+numbered procedures, layered explanations, code blocks and tables
+survive capture and editing.")
+
 (defun total-recall-capture--postprocess (plist)
   "Apply type-specific post-processing to PLIST entries.
-Returns the updated plist."
+Returns the updated plist.
+
+Interior line breaks are collapsed to a single space for the
+single-line fields (`:term', `:source-lang', `:target-lang',
+`:part-of-speech') and preserved for the content fields
+\(`:definition', `:notes', `:analogy', `:prerequisites'), which keep
+only their leading and trailing whitespace trimmed.  The parser
+already trims every value, so the trim here is idempotent."
   (let ((result plist))
-    ;; Normalize text fields: collapse newlines+whitespace to single space
-    (dolist (key '(:term :definition :notes :analogy :source-lang :target-lang
-                    :part-of-speech :prerequisites))
+    ;; Single-line fields: collapse newlines+whitespace to single space
+    (dolist (key total-recall-capture--single-line-fields)
       (when (plist-member result key)
         (setq result (plist-put result key
                                 (total-recall-capture--normalize-text
                                  (plist-get result key))))))
+    ;; Content fields: keep line breaks, trim the edges only
+    (dolist (key total-recall-capture--multi-line-fields)
+      (when (plist-member result key)
+        (setq result (plist-put result key
+                                (string-trim (plist-get result key))))))
     ;; Tags: parse keyword symbols
     (when (plist-member result :tags)
       (setq result (plist-put result :tags
@@ -83,7 +113,11 @@ Returns the updated plist."
     result))
 
 (defun total-recall-capture--normalize-text (str)
-  "Collapse newlines and surrounding whitespace in STR to a single space."
+  "Collapse newlines and surrounding whitespace in STR to a single space.
+
+Applied only to the single-line fields (`:term', `:source-lang',
+`:target-lang', `:part-of-speech'); the content fields keep their
+line breaks."
   (replace-regexp-in-string "[ \t]*\n[ \t]*" " " str))
 
 ;; ---------------------------------------------------------------------------
